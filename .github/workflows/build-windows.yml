@@ -1,0 +1,40 @@
+name: Build DUKE DIZI VST3
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [ main ]
+    paths:
+      - 'Assets/**'
+      - '.github/workflows/build-windows.yml'
+
+jobs:
+  build-windows:
+    runs-on: windows-2022
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Verify embedded SoundFont
+        shell: pwsh
+        run: |
+          if (-not (Test-Path "Assets/CWS_DiZi_Free.sf2")) {
+            throw "Missing Assets/CWS_DiZi_Free.sf2. Upload the SoundFont to the repository, then rerun this workflow."
+          }
+      - name: Setup CMake
+        uses: lukka/get-cmake@latest
+      - name: Configure
+        run: cmake -S . -B build -A x64
+      - name: Build VST3 and Standalone
+        run: cmake --build build --config Release --target DUKE_DIZI_VST3 DUKE_DIZI_Standalone
+      - name: Package plugin
+        shell: pwsh
+        run: |
+          $vst = Get-ChildItem -Path build -Directory -Recurse | Where-Object { $_.Name -eq 'DUKE DIZI.vst3' } | Select-Object -First 1
+          if (-not $vst) { throw 'VST3 bundle not found' }
+          Compress-Archive -Path $vst.FullName -DestinationPath DUKE_DIZI_VST3_Windows_x64.zip -Force
+      - name: Upload build artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: DUKE_DIZI_VST3_Windows_x64
+          path: DUKE_DIZI_VST3_Windows_x64.zip
+          if-no-files-found: error
